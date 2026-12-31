@@ -307,6 +307,39 @@ export default function PriorAuthPortal({ readOnly = false }: { readOnly?: boole
     return { met, total, pct: total > 0 ? Math.round((met / total) * 100) : 0 };
   }, [procedureData, checkedCriteria]);
 
+  // Both "Verify Insurance" buttons ask the same question, so they give the same
+  // answer: this patient's own plan.
+  const verifyInsurance = () => {
+    setVerifyingInsurance(true);
+    setInsuranceVerified(null);
+    setVerificationResult("");
+    // The 271 answers from this patient's own plan, never from a
+    // random pick: copay, deductible and coinsurance come from the
+    // same plan table that prices their 835, and a payer the table
+    // has no rule for returns no figures rather than invented ones.
+    const benefits = eligibility271(patient?.insuranceRecord?.primary);
+    setTimeout(() => {
+      const money = (n: number) => `$${n.toLocaleString("en-US")}`;
+      const parts = [benefits.source];
+      if (benefits.deductibleRemainingUsd !== null) {
+        parts.push(
+          `Deductible remaining: ${money(benefits.deductibleRemainingUsd)} (unmet).`,
+        );
+      }
+      if (benefits.coinsurancePercent !== null) {
+        parts.push(
+          `Coinsurance: ${benefits.coinsurancePercent}% patient / ${100 - benefits.coinsurancePercent}% plan.`,
+        );
+      }
+      if (benefits.planName) {
+        parts.push("No fixed copay on this plan — it pays coinsurance.");
+      }
+      setVerificationResult(parts.join(" "));
+      setInsuranceVerified(true);
+      setVerifyingInsurance(false);
+    }, 1500);
+  };
+
   // Handle submit
   const handleSubmit = () => {
     // Data scoping (audit item 5): a prior auth belongs to the patient and the
@@ -335,7 +368,9 @@ export default function PriorAuthPortal({ readOnly = false }: { readOnly?: boole
       verificationResult: verificationResult || "",
     };
     addPARecord(paRecord as import("../../store/pipelineStore").PARecordStore);
-    toast("PA Submitted — tracking #PA-" + Math.random().toString(36).slice(2,8).toUpperCase()); submitPA({
+    // The number on the message is the number on the record.
+    toast(`PA submitted — request ${paRecord.id}`);
+    submitPA({
       procedure: paRecord.procedure,
       payer,
       submittedAt: paRecord.submittedAt,
@@ -774,36 +809,7 @@ export default function PriorAuthPortal({ readOnly = false }: { readOnly?: boole
 
               {/* Verify Button */}
               <button
-                onClick={() => {
-                  setVerifyingInsurance(true);
-                  setInsuranceVerified(null);
-                  setVerificationResult("");
-                  // The 271 answers from this patient's own plan, never from a
-                  // random pick: copay, deductible and coinsurance come from the
-                  // same plan table that prices their 835, and a payer the table
-                  // has no rule for returns no figures rather than invented ones.
-                  const benefits = eligibility271(patient?.insuranceRecord?.primary);
-                  setTimeout(() => {
-                    const money = (n: number) => `$${n.toLocaleString("en-US")}`;
-                    const parts = [benefits.source];
-                    if (benefits.deductibleRemainingUsd !== null) {
-                      parts.push(
-                        `Deductible remaining: ${money(benefits.deductibleRemainingUsd)} (unmet).`,
-                      );
-                    }
-                    if (benefits.coinsurancePercent !== null) {
-                      parts.push(
-                        `Coinsurance: ${benefits.coinsurancePercent}% patient / ${100 - benefits.coinsurancePercent}% plan.`,
-                      );
-                    }
-                    if (benefits.planName) {
-                      parts.push("No fixed copay on this plan — it pays coinsurance.");
-                    }
-                    setVerificationResult(parts.join(" "));
-                    setInsuranceVerified(true);
-                    setVerifyingInsurance(false);
-                  }, 1500);
-                }}
+                onClick={verifyInsurance}
                 disabled={verifyingInsurance}
                 className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-xs font-medium transition-colors ${
                   verifyingInsurance ? "bg-slate-300 text-slate-500 cursor-wait" :
@@ -959,24 +965,7 @@ export default function PriorAuthPortal({ readOnly = false }: { readOnly?: boole
                       </p>
                       <div className="flex items-center gap-2">
                         <button
-                          onClick={() => {
-                            setVerifyingInsurance(true);
-                            setInsuranceVerified(null);
-                            setVerificationResult("");
-                            // Simulate verification delay
-                            setTimeout(() => {
-                              const results = [
-                                "Active — Benefits eligible. Coverage effective.",
-                                "Active — Benefits eligible, deductible remaining: $1,500",
-                                "Active — Prior auth required. Benefits eligible.",
-                                "Active — Verified. No coverage limitations found.",
-                              ];
-                              const result = results[Math.floor(Math.random() * results.length)];
-                              setVerificationResult(result);
-                              setInsuranceVerified(true);
-                              setVerifyingInsurance(false);
-                            }, 1500);
-                          }}
+                          onClick={verifyInsurance}
                           disabled={verifyingInsurance}
                           className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                             verifyingInsurance

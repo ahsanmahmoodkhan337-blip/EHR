@@ -249,7 +249,6 @@ export default function ARVoiceSimulator({ readOnly = false, claimSubmitted = fa
       patientName: claim.patientName,
       caller: "AR Agent",
       timestamp: new Date().toISOString(),
-      duration: Math.floor(Math.random() * 600) + 30,
       outcome,
     };
     addCallRecord(record);
@@ -583,7 +582,7 @@ export default function ARVoiceSimulator({ readOnly = false, claimSubmitted = fa
                             {arCalls.filter((c) => c.claimId === claim.id).slice(0, 3).map((call) => (
                               <div key={call.id} className="flex items-center justify-between py-0.5 text-[11px]">
                                 <span className="text-slate-600">{call.outcome.replace(/-/g, " ")}</span>
-                                <span className="text-slate-400">{Math.floor(call.duration / 60)}m {call.duration % 60}s</span>
+                                <span className="text-slate-400">{new Date(call.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
                               </div>
                             ))}
                           </div>

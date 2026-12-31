@@ -172,7 +172,8 @@ export interface ARCallRecord {
   patientName: string;
   caller: string;
   timestamp: string;
-  duration: number;
+  /** Only on calls logged before 2026-12-31, where it was a random number. Never shown. */
+  duration?: number;
   outcome: "reached-patient" | "left-voicemail" | "wrong-number" | "promised-payment" | "escalated";
   notes?: string;
 }
