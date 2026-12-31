@@ -111,6 +111,7 @@ import { FinancialLedger } from "../components/FinancialLedger";
 import { ToastProvider, useToast } from "../components/Toast";
 import { Skeleton } from "../components/Skeleton";
 import { CommandPalette } from "../components/CommandPalette";
+import { whyEncounterCannotEnd } from "../domain/endEncounter";
 import { localDay, localDate } from "../utils/localDay";
 import { PublicLandingPage } from "../components/landing/PublicLandingPage";
 import { SummaryPaneToggle } from "../components/shell/AppHeader";
@@ -1193,7 +1194,7 @@ export function Home({ encounterIdFromRoute, stageFromRoute }: HomeProps = {}) {
    * Back / "Continue to…" stay inside the chart panel where they were.
    */
   const { activeWorkspace, setActiveWorkspace } = useWorkspaceTabs(encounterIdFromRoute ? "chart" : "schedule");
-  const { currentRole, submitToCoding, writeNoteFor, setRole, rememberChartStage, paRecords, deniedClaims, resetEncounter, setPatientDisplayName, seedTutorialOnOpen, selectPatient, getEncounter, activePatientId, getRoleLabel, completePipeline, state: pipelineState } = usePipeline();
+  const { currentRole, submitToCoding, writeNoteFor, setRole, rememberChartStage, paRecords, deniedClaims, resetEncounter, setPatientDisplayName, seedTutorialOnOpen, selectPatient, getEncounter, activePatientId, getRoleLabel, completePipeline, arWorkItems, state: pipelineState } = usePipeline();
   /**
    * The patient the chart opens on (owner's audit, 2026-11-20, item 4 — "patient
    * and track context persist across navigation and reload").
@@ -2088,6 +2089,17 @@ export function Home({ encounterIdFromRoute, stageFromRoute }: HomeProps = {}) {
   const flowNext = nextFlowStage(flowStageId);
   const flowPrevious = previousFlowStage(flowStageId);
   const onLastFlowStage = flowStageId === lastFlowStageId();
+  // A visit ends as paid only when the money says so (`domain/endEncounter.ts`).
+  const cannotEndReason = onLastFlowStage
+    ? whyEncounterCannotEnd({
+        claimSubmitted,
+        remittancePosted: (pipelineState.ledger ?? []).some((entry) => Boolean(entry.eraId)),
+        ledger: pipelineState.ledger ?? [],
+        openArItems: arWorkItems.filter(
+          (item) => item.patientId === selectedPatientId && item.status !== "resolved",
+        ).length,
+      })
+    : null;
   const codingNotSubmitted =
     flowStageId === "coding" &&
     !tutorialChartOpen &&
@@ -2412,9 +2424,12 @@ export function Home({ encounterIdFromRoute, stageFromRoute }: HomeProps = {}) {
                 // Codes only reach the claim through "Submit Coded Encounter to
                 // Billing". Continuing past Coding without it left Prior Auth and
                 // the claim saying coding was not done, with no hint why.
-                nextDisabled={codingNotSubmitted}
-                nextDisabledReason="Press “Submit Coded Encounter to Billing” first — the codes reach Prior Auth and the claim only once they are submitted."
+                nextDisabled={codingNotSubmitted || cannotEndReason !== null}
+                nextDisabledReason={cannotEndReason ?? "Press “Submit Coded Encounter to Billing” first — the codes reach Prior Auth and the claim only once they are submitted."}
               />
+              {cannotEndReason && (
+                <p className="mt-1 text-right text-xs text-slate-600">{cannotEndReason}</p>
+              )}
               {codingNotSubmitted && (
                 <p className="mt-1 text-right text-[11px] text-slate-500 dark:text-slate-400">
                   Submit the coded encounter above to continue.
