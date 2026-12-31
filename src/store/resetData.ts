@@ -36,7 +36,11 @@ export const RESET_GROUPS: readonly ResetGroup[] = [
     id: "encounters",
     label: "Medical encounters",
     holds: "Notes, codes, claims, 835s, ledger and AR decisions.",
-    stores: (phone) => [{ key: `hh_userdata_${phone}`, backend: "local" }],
+    stores: (phone) => [
+      { key: `hh_userdata_${phone}`, backend: "local" },
+      // The other device's copy, kept when both had changed the same work.
+      { key: `hh_userdata_conflict_${phone}`, backend: "local" },
+    ],
   },
   {
     id: "dental",
@@ -106,6 +110,9 @@ export const UNTOUCHED_STORES = [
   // old `hh_scores` value straight back and the scores the student just deleted
   // would reappear.
   "hh_scores_adopted",
+  // Same reason: work saved under another spelling of the phone is adopted once.
+  "hh_phone_key_adopted_",
+  "hh_phone_key_adopted_chart_",
 ] as const;
 
 export function groupById(id: ResetGroupId): ResetGroup | undefined {

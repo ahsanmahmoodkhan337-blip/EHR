@@ -6,11 +6,10 @@
  * device. A shared classroom machine is the normal case here, so every one of
  * those stores is keyed with the signed-in phone.
  *
- * The phone is the string the student typed at login — `hh_logged_in_phone`,
- * written by `setLoggedInPhone()` in `store/accessStore.ts`. It is read here
- * verbatim and is **never normalised** (a separate, unapproved decision), so a
- * `+92` student and a `92` student are two different keys, exactly as they are
- * two different accounts in the access store.
+ * The phone is `hh_logged_in_phone`, written by `setLoggedInPhone()` in
+ * `store/accessStore.ts` in its canonical form (`store/phoneKey.ts`, owner
+ * decision 2026-12-31), so `+92…` and `03…` are one student and one key. It is
+ * read here verbatim.
  *
  * This module reads the key straight out of localStorage instead of importing
  * `accessStore`, so `utils/scoring.ts` stays importable in a plain test without
@@ -32,7 +31,7 @@ function localStore(): Storage | null {
 }
 
 /**
- * The signed-in phone, exactly as typed. `null` when nobody is signed in — and
+ * The signed-in phone, in its canonical form. `null` when nobody is signed in — and
  * a `null` phone means "write nothing, read nothing", never "use a shared key".
  */
 export function getScopePhone(): string | null {

@@ -56,7 +56,7 @@ import {
 } from "./paData";
 import { exportPAFormPDF } from "../../utils/pdfExport";
 import { toast } from "sonner";
-import { localDay } from "../../utils/localDay";
+import { localDay, localDate } from "../../utils/localDay";
 
 type TabView = "queue" | "insurance" | "form" | "criteria" | "docs" | "step-therapy" | "letter" | "followup" | "errors";
 
@@ -262,13 +262,13 @@ export default function PriorAuthPortal({ readOnly = false }: { readOnly?: boole
     queueItems.forEach((r) => {
       // Check auth end date — alert 2 weeks before
       if (r.authEndDate) {
-        const end = new Date(r.authEndDate);
+        const end = localDate(r.authEndDate);
         const daysUntilExpiry = Math.ceil((end.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
         if (daysUntilExpiry <= 14 && daysUntilExpiry >= 0) expiringSoon.push(r);
       }
       // Check next refill date — alert 1 week before
       if (r.nextRefillDate) {
-        const refill = new Date(r.nextRefillDate);
+        const refill = localDate(r.nextRefillDate);
         const daysUntilRefill = Math.ceil((refill.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
         if (daysUntilRefill <= 7 && daysUntilRefill >= 0) refillDue.push(r);
       }
@@ -307,6 +307,39 @@ export default function PriorAuthPortal({ readOnly = false }: { readOnly?: boole
     return { met, total, pct: total > 0 ? Math.round((met / total) * 100) : 0 };
   }, [procedureData, checkedCriteria]);
 
+  // Both "Verify Insurance" buttons ask the same question, so they give the same
+  // answer: this patient's own plan.
+  const verifyInsurance = () => {
+    setVerifyingInsurance(true);
+    setInsuranceVerified(null);
+    setVerificationResult("");
+    // The 271 answers from this patient's own plan, never from a
+    // random pick: copay, deductible and coinsurance come from the
+    // same plan table that prices their 835, and a payer the table
+    // has no rule for returns no figures rather than invented ones.
+    const benefits = eligibility271(patient?.insuranceRecord?.primary);
+    setTimeout(() => {
+      const money = (n: number) => `$${n.toLocaleString("en-US")}`;
+      const parts = [benefits.source];
+      if (benefits.deductibleRemainingUsd !== null) {
+        parts.push(
+          `Deductible remaining: ${money(benefits.deductibleRemainingUsd)} (unmet).`,
+        );
+      }
+      if (benefits.coinsurancePercent !== null) {
+        parts.push(
+          `Coinsurance: ${benefits.coinsurancePercent}% patient / ${100 - benefits.coinsurancePercent}% plan.`,
+        );
+      }
+      if (benefits.planName) {
+        parts.push("No fixed copay on this plan — it pays coinsurance.");
+      }
+      setVerificationResult(parts.join(" "));
+      setInsuranceVerified(true);
+      setVerifyingInsurance(false);
+    }, 1500);
+  };
+
   // Handle submit
   const handleSubmit = () => {
     // Data scoping (audit item 5): a prior auth belongs to the patient and the
@@ -335,7 +368,9 @@ export default function PriorAuthPortal({ readOnly = false }: { readOnly?: boole
       verificationResult: verificationResult || "",
     };
     addPARecord(paRecord as import("../../store/pipelineStore").PARecordStore);
-    toast("PA Submitted — tracking #PA-" + Math.random().toString(36).slice(2,8).toUpperCase()); submitPA({
+    // The number on the message is the number on the record.
+    toast(`PA submitted — request ${paRecord.id}`);
+    submitPA({
       procedure: paRecord.procedure,
       payer,
       submittedAt: paRecord.submittedAt,
@@ -656,10 +691,10 @@ export default function PriorAuthPortal({ readOnly = false }: { readOnly?: boole
                           <div className="rounded bg-slate-50 p-2">
                             <p className="text-[11px] font-medium text-slate-500">Auth Start / End</p>
                             <p className="text-xs text-slate-700">
-                              {item.authStartDate ? new Date(item.authStartDate).toLocaleDateString() : "—"}
+                              {item.authStartDate ? localDate(item.authStartDate).toLocaleDateString() : "—"}
                               {" → "}
                               {item.authEndDate ? (() => {
-                                const end = new Date(item.authEndDate);
+                                const end = localDate(item.authEndDate);
                                 const daysLeft = Math.ceil((end.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
                                 return <span className={daysLeft <= 14 ? "text-red-600 font-semibold" : ""}>
                                   {end.toLocaleDateString()}{daysLeft <= 14 ? ` (${daysLeft}d)` : ""}
@@ -671,7 +706,7 @@ export default function PriorAuthPortal({ readOnly = false }: { readOnly?: boole
                             <p className="text-[11px] font-medium text-slate-500">Next Refill</p>
                             <p className="text-xs text-slate-700">
                               {item.nextRefillDate ? (() => {
-                                const refill = new Date(item.nextRefillDate);
+                                const refill = localDate(item.nextRefillDate);
                                 const daysUntil = Math.ceil((refill.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
                                 return <span className={daysUntil <= 7 ? "text-amber-600 font-semibold" : ""}>
                                   {refill.toLocaleDateString()}{daysUntil <= 7 ? ` (${daysUntil}d)` : ""}
@@ -700,7 +735,7 @@ export default function PriorAuthPortal({ readOnly = false }: { readOnly?: boole
                         )}
                         {/* Auth expiry alert */}
                         {item.authEndDate && (() => {
-                          const end = new Date(item.authEndDate);
+                          const end = localDate(item.authEndDate);
                           const daysLeft = Math.ceil((end.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
                           if (daysLeft <= 14 && daysLeft >= 0) {
                             return (
@@ -774,36 +809,7 @@ export default function PriorAuthPortal({ readOnly = false }: { readOnly?: boole
 
               {/* Verify Button */}
               <button
-                onClick={() => {
-                  setVerifyingInsurance(true);
-                  setInsuranceVerified(null);
-                  setVerificationResult("");
-                  // The 271 answers from this patient's own plan, never from a
-                  // random pick: copay, deductible and coinsurance come from the
-                  // same plan table that prices their 835, and a payer the table
-                  // has no rule for returns no figures rather than invented ones.
-                  const benefits = eligibility271(patient?.insuranceRecord?.primary);
-                  setTimeout(() => {
-                    const money = (n: number) => `$${n.toLocaleString("en-US")}`;
-                    const parts = [benefits.source];
-                    if (benefits.deductibleRemainingUsd !== null) {
-                      parts.push(
-                        `Deductible remaining: ${money(benefits.deductibleRemainingUsd)} (unmet).`,
-                      );
-                    }
-                    if (benefits.coinsurancePercent !== null) {
-                      parts.push(
-                        `Coinsurance: ${benefits.coinsurancePercent}% patient / ${100 - benefits.coinsurancePercent}% plan.`,
-                      );
-                    }
-                    if (benefits.planName) {
-                      parts.push("No fixed copay on this plan — it pays coinsurance.");
-                    }
-                    setVerificationResult(parts.join(" "));
-                    setInsuranceVerified(true);
-                    setVerifyingInsurance(false);
-                  }, 1500);
-                }}
+                onClick={verifyInsurance}
                 disabled={verifyingInsurance}
                 className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-xs font-medium transition-colors ${
                   verifyingInsurance ? "bg-slate-300 text-slate-500 cursor-wait" :
@@ -879,7 +885,7 @@ export default function PriorAuthPortal({ readOnly = false }: { readOnly?: boole
                       </div>
                       <div>
                         <span className="text-slate-400">DOB:</span>
-                        <p className="font-medium text-slate-700">{patient ? new Date(patient.dateOfBirth).toLocaleDateString() : "—"}</p>
+                        <p className="font-medium text-slate-700">{patient ? localDate(patient.dateOfBirth).toLocaleDateString() : "—"}</p>
                       </div>
                       <div>
                         <span className="text-slate-400">Insurance:</span>
@@ -959,24 +965,7 @@ export default function PriorAuthPortal({ readOnly = false }: { readOnly?: boole
                       </p>
                       <div className="flex items-center gap-2">
                         <button
-                          onClick={() => {
-                            setVerifyingInsurance(true);
-                            setInsuranceVerified(null);
-                            setVerificationResult("");
-                            // Simulate verification delay
-                            setTimeout(() => {
-                              const results = [
-                                "Active — Benefits eligible. Coverage effective.",
-                                "Active — Benefits eligible, deductible remaining: $1,500",
-                                "Active — Prior auth required. Benefits eligible.",
-                                "Active — Verified. No coverage limitations found.",
-                              ];
-                              const result = results[Math.floor(Math.random() * results.length)];
-                              setVerificationResult(result);
-                              setInsuranceVerified(true);
-                              setVerifyingInsurance(false);
-                            }, 1500);
-                          }}
+                          onClick={verifyInsurance}
                           disabled={verifyingInsurance}
                           className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                             verifyingInsurance
@@ -1075,7 +1064,7 @@ export default function PriorAuthPortal({ readOnly = false }: { readOnly?: boole
                           className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs outline-none focus:border-brand-800"
                         />
                         {authEndDate && (() => {
-                          const end = new Date(authEndDate);
+                          const end = localDate(authEndDate);
                           const daysLeft = Math.ceil((end.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
                           return daysLeft <= 14 ? (
                             <p className="mt-0.5 text-[11px] text-amber-600 flex items-center gap-1">
@@ -1952,7 +1941,7 @@ export default function PriorAuthPortal({ readOnly = false }: { readOnly?: boole
                         <div className="flex items-center justify-between mb-1">
                           <span className="text-xs font-medium text-slate-700 flex items-center gap-1">
                             <PhoneCall className="h-3 w-3 text-brand-600" />
-                            {new Date(entry.date).toLocaleDateString()}
+                            {localDate(entry.date).toLocaleDateString()}
                           </span>
                           <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500">
                             {entry.trackingNumber}

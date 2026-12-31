@@ -14,6 +14,7 @@
  * Inspiration: Epic Resolute Hospital Billing / AAPC CPB curriculum
  */
 
+import { localDate } from "../../utils/localDay";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { Receipt, AlertTriangle, CheckCircle2, XCircle, Search, DollarSign, BookOpen, Info, Route, Star, Shield, FileDown } from "lucide-react";
 import { usePipeline, type ClaimFormData, type ClaimServiceLine } from "../../store/pipelineStore";
@@ -1139,7 +1140,7 @@ export function BillingLedger({ openTab, onOpenPayments }: BillingLedgerProps = 
                             )}
                           </p>
                           {approvedPa?.authEndDate && (() => {
-                            const end = new Date(approvedPa.authEndDate);
+                            const end = localDate(approvedPa.authEndDate);
                             const daysLeft = Math.ceil((end.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
                             return daysLeft <= 14 ? (
                               <p className="text-[11px] text-amber-600 mt-0.5 flex items-center gap-1">

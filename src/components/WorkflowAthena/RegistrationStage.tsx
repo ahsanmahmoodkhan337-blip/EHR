@@ -32,6 +32,7 @@
  * "DOB Invalid Date (0y)" in the banner and an empty box 3 on the claim.
  */
 
+import { localDate } from "../../utils/localDay";
 import { useEffect, useRef, useState } from "react";
 import { CreditCard, IdCard, CheckCircle2, Star, Lock } from "lucide-react";
 import { scoreRegistration, updateStageScore, getStudentName } from "../../utils/scoring";
@@ -247,7 +248,7 @@ export function RegistrationStage({ patientId, readOnly = false }: RegistrationS
     else {
       const iso = toIsoDate(form.dob);
       if (!iso) errs.dob = "That is not a real date — check the day and the month";
-      else if (new Date(iso).getTime() > Date.now())
+      else if (localDate(iso).getTime() > Date.now())
         errs.dob = "A date of birth cannot be in the future";
     }
     if (mismatch && !form.nameAgrees) errs.nameAgrees = "Answer the identity question before verifying";

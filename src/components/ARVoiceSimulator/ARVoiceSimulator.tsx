@@ -5,6 +5,7 @@
 // Inspired by: Epic Resolute Hospital Billing AR Workbench
 // ──────────────────────────────────────────────────────────────────────
 
+import { localDate } from "../../utils/localDay";
 import { useState, useEffect, useMemo } from "react";
 import {
   Phone,
@@ -248,7 +249,6 @@ export default function ARVoiceSimulator({ readOnly = false, claimSubmitted = fa
       patientName: claim.patientName,
       caller: "AR Agent",
       timestamp: new Date().toISOString(),
-      duration: Math.floor(Math.random() * 600) + 30,
       outcome,
     };
     addCallRecord(record);
@@ -520,7 +520,7 @@ export default function ARVoiceSimulator({ readOnly = false, claimSubmitted = fa
                       <div className="border-t border-slate-100 px-3 py-3">
                         <div className="grid grid-cols-2 gap-2 text-xs">
                           <div><span className="text-slate-400">Patient:</span><p className="font-medium">{claim.patientName || "N/A"}</p></div>
-                          <div><span className="text-slate-400">Denied:</span><p className="font-medium">{new Date(claim.deniedAt).toLocaleDateString()}</p></div>
+                          <div><span className="text-slate-400">Denied:</span><p className="font-medium">{localDate(claim.deniedAt).toLocaleDateString()}</p></div>
                           <div><span className="text-slate-400">Amount:</span><p className="font-medium">${claim.amount.toFixed(2)}</p></div>
                           <div><span className="text-slate-400">Assigned:</span><p className="font-medium">{claim.assignedTo || "Unassigned"}</p></div>
                         </div>
@@ -582,7 +582,7 @@ export default function ARVoiceSimulator({ readOnly = false, claimSubmitted = fa
                             {arCalls.filter((c) => c.claimId === claim.id).slice(0, 3).map((call) => (
                               <div key={call.id} className="flex items-center justify-between py-0.5 text-[11px]">
                                 <span className="text-slate-600">{call.outcome.replace(/-/g, " ")}</span>
-                                <span className="text-slate-400">{Math.floor(call.duration / 60)}m {call.duration % 60}s</span>
+                                <span className="text-slate-400">{new Date(call.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
                               </div>
                             ))}
                           </div>

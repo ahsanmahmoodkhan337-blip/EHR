@@ -511,3 +511,13 @@ British "authorisation" spelling across the UI (a grader matches on it).
 
 - `CodingQueue.tsx`: one **Codes (ICD-10 & CPT)** tab (both searches side by side, E/M calculator beside them) and **Conventions**. The separate CPT and E/M tabs did nothing and are gone.
 
+
+## 23. Saved work, one phone key, real dates and endings (2026-12-31)
+
+- **Sync** (`store/persistence.ts`, rule in `domain/cloudMerge.ts`): each encounter is judged alone — the side changed since the last sync is kept; if both changed, the more recently worked copy wins and this device's copy is kept in `hh_userdata_conflict_<phone>`. `workUpdatedAt` moves only when work changes. Nothing is pushed before the cloud copy has been read. New optional blob fields, no version bump: `workUpdatedAt`, `mergedSpellings`; device-only: `cloudWorkAt`, `cloudPrints`. Reset › Medical encounters also clears the cloud row (`clearCloudWork`).
+- **One phone key** (`store/phoneKey.ts`): work is keyed `03001234567` however the number is typed. Older spellings are copied or merged once per device (`hh_phone_key_adopted_*`) and never deleted.
+- **Still device-only** (not synced): `ehrStore` (registered patients, appointments, note drafts, PA follow-ups), dental track, graded cases, scores.
+- **Dates**: `localDate()` in `utils/localDay.ts` reads `YYYY-MM-DD` on the student's own calendar.
+- **End encounter** (`domain/endEncounter.ts`): refused, with the reason, until the 835 is posted and nobody owes anything.
+- Both "Verify Insurance" buttons answer from the patient's plan; AR call history shows when the call was logged (random durations removed).
+- Schedule: calendar and day list stack below 1024 px.

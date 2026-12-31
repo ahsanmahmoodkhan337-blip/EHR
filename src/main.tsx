@@ -12,7 +12,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "@tanstack/react-router";
 import { getRouter } from "./router";
-import { getLoggedInPhone } from "./store/accessStore";
+import { adoptCanonicalSession, getLoggedInPhone } from "./store/accessStore";
 import { bootstrapEhrStore } from "./store/ehrStore";
 import { removeStagePinState } from "./store/removeStagePinState";
 import "~/styles/app.css";
@@ -26,6 +26,9 @@ const router = getRouter();
 // old gate wrote, so no saved lock state can put a student on a locked stage.
 // Every other saved key — including their progress — is left untouched.
 removeStagePinState();
+
+// One student, one key: move a session saved as "+92…" to the canonical number.
+adoptCanonicalSession();
 
 // Phase 0: load this student's persisted record set (patients, appointments,
 // case state) before the first screen renders.

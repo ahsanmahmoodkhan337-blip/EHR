@@ -32,9 +32,10 @@
  * dashboard, and admin panel.
  */
 
-import { loadUserData, saveUserData, syncUserDataFromSupabase, type PersistedUserData } from "./persistence";
+import { loadUserData, mergeSpellingIntoLocal, saveUserData, syncUserDataFromSupabase, type PersistedUserData } from "./persistence";
 import { normalizePhone } from "./accessStore";
 import { supabase } from "./supabase";
+import { adoptOtherSpellings, canonicalPhone } from "./phoneKey";
 
 const DEVICE_ID_KEY = "hh_device_id";
 const MAX_LOG_ENTRIES = 200;
@@ -174,7 +175,9 @@ export function getOrCreateDeviceId(): string {
  *
  * Call AFTER the phone is approved and set as the logged-in phone.
  */
-export async function recordLogin(phone: string): Promise<SharingSignal> {
+export async function recordLogin(typedPhone: string): Promise<SharingSignal> {
+  adoptOtherSpellings(typedPhone, mergeSpellingIntoLocal);
+  const phone = canonicalPhone(typedPhone);
   const deviceId = getOrCreateDeviceId();
   if (!phone) {
     return buildSignal("", null, deviceId, false, false);
@@ -183,7 +186,7 @@ export async function recordLogin(phone: string): Promise<SharingSignal> {
   // Best-effort pull of the freshest cross-device state so a second device
   // can observe the first device's session. No-ops safely in local-only mode.
   try {
-    await syncUserDataFromSupabase(phone);
+    await syncUserDataFromSupabase(phone, typedPhone);
   } catch {
     /* proceed with whatever localStorage has */
   }
@@ -284,11 +287,13 @@ export async function isSessionSuperseded(phone: string | null | undefined): Pro
  * exceeded the device allowlist, so they can recover without admin help.
  * Resolves to a fresh signal (no longer over-limit) for the caller to proceed.
  */
-export async function resetOtherSessions(phone: string): Promise<SharingSignal> {
+export async function resetOtherSessions(typedPhone: string): Promise<SharingSignal> {
+  adoptOtherSpellings(typedPhone, mergeSpellingIntoLocal);
+  const phone = canonicalPhone(typedPhone);
   const deviceId = getOrCreateDeviceId();
   if (!phone) return buildSignal("", null, deviceId, false, false);
   try {
-    await syncUserDataFromSupabase(phone);
+    await syncUserDataFromSupabase(phone, typedPhone);
   } catch {
     /* proceed with whatever localStorage has */
   }
@@ -354,13 +359,16 @@ export async function fetchAdminSharingSummaries(
     const { data, error } = await supabase
       .from("user_data")
       .select("phone, data")
-      .in("phone", unique);
+      .in("phone", [...new Set([...unique, ...unique.map(canonicalPhone)])]);
     if (error) {
       console.warn("fetchAdminSharingSummaries: Supabase read failed, using local:", error.message);
       return result;
     }
     const byNormalized = new Map<string, AccountSecurityState | null>();
-    for (const row of (data ?? [])) {
+    // The canonical row is the live one; an older spelling's row only fills in.
+    const isCanonical = (row: { phone?: unknown }) =>
+      Number(String(row?.phone ?? "") === canonicalPhone(String(row?.phone ?? "")));
+    for (const row of [...(data ?? [])].sort((a, b) => isCanonical(a) - isCanonical(b))) {
       const blob = row?.data as PersistedUserData | undefined;
       byNormalized.set(normalizePhone(String(row?.phone ?? "")), blob?.security ?? null);
     }

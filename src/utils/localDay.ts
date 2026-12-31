@@ -21,3 +21,14 @@ export function localDay(value?: string | Date | number | null): string {
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
+
+/**
+ * A stored date as a `Date` on the student's own calendar, for printing or for
+ * day arithmetic. `new Date("1971-06-20")` is midnight in UTC, which is still
+ * 19 June anywhere in the Americas: every birth date and appointment printed a
+ * day early there. A timestamp with a time in it is read as usual.
+ */
+export function localDate(value: string | number | Date): Date {
+  const day = typeof value === "string" ? /^\s*(\d{4})-(\d{2})-(\d{2})\s*$/.exec(value) : null;
+  return day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(value);
+}

@@ -22,6 +22,7 @@
  * student finds on `/` — one draft per patient, not a second copy.
  */
 
+import { localDate } from "../utils/localDay";
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Activity, ArrowRight, Beaker, ClipboardList, FileText, Pill, Stethoscope, UserRound } from "lucide-react";
@@ -322,7 +323,7 @@ function LabsPanel({ patient }: { patient: Patient }) {
               <td className="text-slate-500">{lab.referenceRange || "—"}</td>
               <td className="text-slate-600">{lab.status}</td>
               <td className="text-xs tabular-nums text-slate-500">
-                {lab.date ? new Date(lab.date).toLocaleDateString() : "—"}
+                {lab.date ? localDate(lab.date).toLocaleDateString() : "—"}
               </td>
             </tr>
           ))}

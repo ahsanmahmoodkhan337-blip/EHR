@@ -111,7 +111,8 @@ import { FinancialLedger } from "../components/FinancialLedger";
 import { ToastProvider, useToast } from "../components/Toast";
 import { Skeleton } from "../components/Skeleton";
 import { CommandPalette } from "../components/CommandPalette";
-import { localDay } from "../utils/localDay";
+import { whyEncounterCannotEnd } from "../domain/endEncounter";
+import { localDay, localDate } from "../utils/localDay";
 import { PublicLandingPage } from "../components/landing/PublicLandingPage";
 import { SummaryPaneToggle } from "../components/shell/AppHeader";
 import { EncounterLiveView } from "../components/live/EncounterLiveView";
@@ -465,7 +466,7 @@ function SummaryTab({
             </h2>
             <p className="text-sm text-slate-500">
               {patient.gender} | {patient.age} years | DOB:{" "}
-              {new Date(patient.dateOfBirth).toLocaleDateString()} | MRN:{" "}
+              {localDate(patient.dateOfBirth).toLocaleDateString()} | MRN:{" "}
               {patient.mrn}
             </p>
             <p className="mt-1 text-xs text-slate-400">
@@ -732,7 +733,7 @@ function SummaryTab({
                     <td>{lab.value}{lab.unit ? ` ${lab.unit}` : ""}</td>
                     <td className="text-slate-500">{lab.referenceRange || "—"}</td>
                     <td><span className={labFlag(lab.status).className}>{labFlag(lab.status).label}</span></td>
-                    <td className="text-xs text-slate-500">{new Date(lab.date).toLocaleDateString()}</td>
+                    <td className="text-xs text-slate-500">{localDate(lab.date).toLocaleDateString()}</td>
                   </tr>
                 ))}
               </tbody>
@@ -859,7 +860,7 @@ function SummaryTab({
             <tbody>
               {(patient.encounters || []).slice(0, 3).map((enc) => (
                 <tr key={enc.id}>
-                  <td>{new Date(enc.date).toLocaleDateString()}</td>
+                  <td>{localDate(enc.date).toLocaleDateString()}</td>
                   <td>{enc.type}</td>
                   <td>{enc.provider}</td>
                   <td className="max-w-xs truncate">{enc.diagnosis}</td>
@@ -942,7 +943,7 @@ function MedicationsTab({ patientId }: { patientId: string }) {
                   </span>
                 </td>
                 <td className="text-xs text-slate-500">
-                  {new Date(med.prescribedDate).toLocaleDateString()}
+                  {localDate(med.prescribedDate).toLocaleDateString()}
                 </td>
                 {isScribe && (
                   <td>
@@ -1193,7 +1194,7 @@ export function Home({ encounterIdFromRoute, stageFromRoute }: HomeProps = {}) {
    * Back / "Continue to…" stay inside the chart panel where they were.
    */
   const { activeWorkspace, setActiveWorkspace } = useWorkspaceTabs(encounterIdFromRoute ? "chart" : "schedule");
-  const { currentRole, submitToCoding, writeNoteFor, setRole, rememberChartStage, paRecords, deniedClaims, resetEncounter, setPatientDisplayName, seedTutorialOnOpen, selectPatient, getEncounter, activePatientId, getRoleLabel, completePipeline, state: pipelineState } = usePipeline();
+  const { currentRole, submitToCoding, writeNoteFor, setRole, rememberChartStage, paRecords, deniedClaims, resetEncounter, setPatientDisplayName, seedTutorialOnOpen, selectPatient, getEncounter, activePatientId, getRoleLabel, completePipeline, arWorkItems, state: pipelineState } = usePipeline();
   /**
    * The patient the chart opens on (owner's audit, 2026-11-20, item 4 — "patient
    * and track context persist across navigation and reload").
@@ -2007,7 +2008,7 @@ export function Home({ encounterIdFromRoute, stageFromRoute }: HomeProps = {}) {
   if (selectedPatient) {
     const filled = (v?: string) => !!v && v.trim().length > 0;
     const dobRaw = (selectedPatient.dateOfBirth || "").trim();
-    const dobDate = dobRaw ? new Date(dobRaw) : null;
+    const dobDate = dobRaw ? localDate(dobRaw) : null;
     if (!filled(selectedPatient.firstName) || !filled(selectedPatient.lastName)) registrationGaps.push("name");
     if (!dobDate || Number.isNaN(dobDate.getTime())) registrationGaps.push("date of birth");
     else if (dobDate.getTime() > Date.now()) registrationGaps.push("a date of birth that is not in the future");
@@ -2088,6 +2089,17 @@ export function Home({ encounterIdFromRoute, stageFromRoute }: HomeProps = {}) {
   const flowNext = nextFlowStage(flowStageId);
   const flowPrevious = previousFlowStage(flowStageId);
   const onLastFlowStage = flowStageId === lastFlowStageId();
+  // A visit ends as paid only when the money says so (`domain/endEncounter.ts`).
+  const cannotEndReason = onLastFlowStage
+    ? whyEncounterCannotEnd({
+        claimSubmitted,
+        remittancePosted: (pipelineState.ledger ?? []).some((entry) => Boolean(entry.eraId)),
+        ledger: pipelineState.ledger ?? [],
+        openArItems: arWorkItems.filter(
+          (item) => item.patientId === selectedPatientId && item.status !== "resolved",
+        ).length,
+      })
+    : null;
   const codingNotSubmitted =
     flowStageId === "coding" &&
     !tutorialChartOpen &&
@@ -2412,9 +2424,12 @@ export function Home({ encounterIdFromRoute, stageFromRoute }: HomeProps = {}) {
                 // Codes only reach the claim through "Submit Coded Encounter to
                 // Billing". Continuing past Coding without it left Prior Auth and
                 // the claim saying coding was not done, with no hint why.
-                nextDisabled={codingNotSubmitted}
-                nextDisabledReason="Press “Submit Coded Encounter to Billing” first — the codes reach Prior Auth and the claim only once they are submitted."
+                nextDisabled={codingNotSubmitted || cannotEndReason !== null}
+                nextDisabledReason={cannotEndReason ?? "Press “Submit Coded Encounter to Billing” first — the codes reach Prior Auth and the claim only once they are submitted."}
               />
+              {cannotEndReason && (
+                <p className="mt-1 text-right text-xs text-slate-600">{cannotEndReason}</p>
+              )}
               {codingNotSubmitted && (
                 <p className="mt-1 text-right text-[11px] text-slate-500 dark:text-slate-400">
                   Submit the coded encounter above to continue.
@@ -2665,7 +2680,7 @@ export function Home({ encounterIdFromRoute, stageFromRoute }: HomeProps = {}) {
                                     <td className="text-slate-500">{lab.referenceRange || "—"}</td>
                                     <td><span className={labFlagMark(lab.status).className}>{labFlagMark(lab.status).mark}</span></td>
                                     <td><span className={labFlag(lab.status).className}>{labFlag(lab.status).label}</span></td>
-                                    <td className="text-xs tabular-nums text-slate-500">{new Date(lab.date).toLocaleDateString()}</td>
+                                    <td className="text-xs tabular-nums text-slate-500">{localDate(lab.date).toLocaleDateString()}</td>
                                   </tr>
                                 ))}
                               </tbody>
@@ -2847,7 +2862,7 @@ export function Home({ encounterIdFromRoute, stageFromRoute }: HomeProps = {}) {
                               <tbody>
                                 {(selectedPatient.encounters || []).map((enc) => (
                                   <tr key={enc.id}>
-                                    <td className="text-xs tabular-nums text-slate-500">{new Date(enc.date).toLocaleDateString()}</td>
+                                    <td className="text-xs tabular-nums text-slate-500">{localDate(enc.date).toLocaleDateString()}</td>
                                     <td className="font-medium">{enc.type}</td>
                                     <td className="text-slate-600">{enc.provider}</td>
                                     <td className="text-slate-600">{enc.department}</td>
@@ -2862,7 +2877,7 @@ export function Home({ encounterIdFromRoute, stageFromRoute }: HomeProps = {}) {
                         <div className="mt-1 space-y-2">
                           {(selectedPatient.encounters || []).map((enc) => (
                             <div key={enc.id} className="rounded border border-slate-200 p-3">
-                              <p className="text-xs text-slate-500">{new Date(enc.date).toLocaleDateString()} — {enc.type}</p>
+                              <p className="text-xs text-slate-500">{localDate(enc.date).toLocaleDateString()} — {enc.type}</p>
                               <p className="mt-1 text-sm text-slate-700">{enc.notes}</p>
                             </div>
                           ))}

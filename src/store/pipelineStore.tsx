@@ -19,7 +19,7 @@
 import type { RecordedVitals } from "../domain/vitalsRecord";
 import { createContext, useContext, useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { getLoggedInPhone } from "./accessStore";
-import { loadUserData, saveUserData, syncUserDataFromSupabase } from "./persistence";
+import { connectWorkHolder, loadUserData, saveUserData, syncUserDataFromSupabase } from "./persistence";
 import { registerResetHandler } from "./resetData";
 import {
   createEncounter,
@@ -172,7 +172,8 @@ export interface ARCallRecord {
   patientName: string;
   caller: string;
   timestamp: string;
-  duration: number;
+  /** Only on calls logged before 2026-12-31, where it was a random number. Never shown. */
+  duration?: number;
   outcome: "reached-patient" | "left-voicemail" | "wrong-number" | "promised-payment" | "escalated";
   notes?: string;
 }
@@ -628,34 +629,45 @@ export function PipelineProvider({ children }: { children: ReactNode }) {
     if (local?.deniedClaims) setDeniedClaims(local.deniedClaims);
     if (local?.arCalls) setArCalls(local.arCalls);
     if (local?.paRecords) setPaRecords(local.paRecords);
-    // Layer 2 — optional cross-device refresh from Supabase.
-    void syncUserDataFromSupabase(phone).then((remote) => {
-      if (!remote) return;
-      if (remote.pipeline && (remote.updatedAt || "") > (local?.updatedAt || "")) {
+    // Layer 2 — optional cross-device refresh from Supabase. The merge happens
+    // in `persistence.ts`; this only shows the joined record on screen.
+    const disconnect = connectWorkHolder({
+      flush: () => pendingSave.current?.(),
+      apply: (merged) => {
         // Loading a saved record is one of the writes that must carry the
         // example: this load lands after a seed written a moment earlier, and
         // replacing the store without it is what left the chart blank.
         const at = new Date().toISOString();
         const tutorialPatient = prepareTutorialChart(at);
         setStore((prev) => {
-          const loaded = normalizePipelineStore(remote.pipeline, remote.currentRole ?? "scribe");
-          void prev;
-          return tutorialPatient ? seedTutorialInto(loaded, tutorialPatient, at) : loaded;
+          const loaded = normalizePipelineStore(merged.pipeline, merged.currentRole ?? "scribe");
+          // The chart on screen stays open when its record arrives.
+          const active =
+            prev.activePatientId && loaded.encounters[prev.activePatientId]
+              ? prev.activePatientId
+              : loaded.activePatientId;
+          const next = { ...loaded, activePatientId: active };
+          return tutorialPatient ? seedTutorialInto(next, tutorialPatient, at) : next;
         });
-      }
-      if (remote.deniedClaims) setDeniedClaims(remote.deniedClaims);
-      if (remote.arCalls) setArCalls(remote.arCalls);
-      if (remote.paRecords) setPaRecords(remote.paRecords);
+        setDeniedClaims(merged.deniedClaims ?? []);
+        setArCalls(merged.arCalls ?? []);
+        setPaRecords(merged.paRecords ?? []);
+      },
     });
+    void syncUserDataFromSupabase(phone);
+    return disconnect;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // A reset blanks this state in memory. The blank state must not be saved on
   // the next tick either — the debounce below would recreate the deleted key.
   const skipNextSave = useRef(false);
+  // The save waiting on the debounce, so a cloud merge can take it first.
+  const pendingSave = useRef<(() => void) | null>(null);
   useEffect(
     () =>
       registerResetHandler("encounters", () => {
         skipNextSave.current = true;
+        pendingSave.current = null;
         setStore(normalizePipelineStore(undefined, "scribe"));
         setDeniedClaims([]);
         setArCalls([]);
@@ -671,8 +683,8 @@ export function PipelineProvider({ children }: { children: ReactNode }) {
     }
     const phone = getLoggedInPhone();
     if (!phone) return;
-    const t = setTimeout(
-      () =>
+    const save = () => {
+        pendingSave.current = null;
         saveUserData(phone, {
           // The saved record is the seeded one: the Tutorial Patient's worked
           // example is applied to the record being written, so the write that
@@ -684,9 +696,12 @@ export function PipelineProvider({ children }: { children: ReactNode }) {
           deniedClaims,
           arCalls,
           paRecords,
-        }),
-      400
-    );
+        });
+    };
+    pendingSave.current = save;
+    const t = setTimeout(() => {
+      if (pendingSave.current === save) save();
+    }, 400);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, deniedClaims, arCalls, paRecords]);

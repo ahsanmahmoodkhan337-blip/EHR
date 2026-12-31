@@ -15,6 +15,7 @@
  * its title, so a student can tell "zero" from "not captured".
  */
 
+import { localDate } from "../../utils/localDay";
 import { AlertTriangle, CalendarDays, ShieldCheck, User } from "lucide-react";
 import { eligibilityOf, eligibilitySummary, type EligibilityCoverage } from "../../domain/eligibility";
 import { cardLine, patientCard } from "../../domain/patientCard";
@@ -67,7 +68,7 @@ interface PatientBannerProps {
 function parseDate(raw?: string): Date | null {
   const value = (raw || "").trim();
   if (!value) return null;
-  const parsed = new Date(value);
+  const parsed = localDate(value);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 

@@ -13,6 +13,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { localDate } from "../../utils/localDay";
 import { initialsFromName } from "../../domain/patientDisplay";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { motion, useReducedMotion } from "framer-motion";
@@ -94,7 +95,7 @@ function formatDateString(year: number, month: number, day: number): string {
 
 function isToday(dateStr: string): boolean {
   const today = new Date();
-  const d = new Date(dateStr);
+  const d = localDate(dateStr);
   return d.getFullYear() === today.getFullYear() &&
     d.getMonth() === today.getMonth() &&
     d.getDate() === today.getDate();
@@ -361,7 +362,7 @@ export function DailySchedule({ onSelectPatient, onDateChange }: DailySchedulePr
         );
         return;
       }
-      const dobDate = new Date(newDob);
+      const dobDate = localDate(newDob);
       if (Number.isNaN(dobDate.getTime())) {
         setSaveError("That date of birth is not a real date. Re-enter it and save again.");
         return;
@@ -545,9 +546,9 @@ export function DailySchedule({ onSelectPatient, onDateChange }: DailySchedulePr
         </button>
       </motion.header>
 
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
         {/* ── Calendar Panel ── */}
-        <motion.div className="flex w-full flex-col border-r border-slate-200 bg-white lg:w-1/2" {...fadeUp(0.05)}>
+        <motion.div className="flex w-full shrink-0 flex-col border-r border-slate-200 bg-white lg:w-1/2 lg:shrink" {...fadeUp(0.05)}>
           {/* Toolbar: navigation + view toggle */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5">
             <div className="flex items-center gap-1">
@@ -665,7 +666,7 @@ export function DailySchedule({ onSelectPatient, onDateChange }: DailySchedulePr
             {viewMode === "week" && (
               <div className="space-y-1.5">
                 {Array.from({ length: 7 }, (_, i) => {
-                  const d = new Date(selectedDate);
+                  const d = localDate(selectedDate);
                   d.setDate(d.getDate() - d.getDay() + i);
                   const dateStr = formatDateString(d.getFullYear(), d.getMonth(), d.getDate());
                   const dayApps = appointments.filter((a) => a.date === dateStr);
@@ -759,11 +760,11 @@ export function DailySchedule({ onSelectPatient, onDateChange }: DailySchedulePr
         </motion.div>
 
         {/* ── Selected Day Appointment List ── */}
-        <motion.div className="flex w-full flex-col bg-slate-50 lg:w-1/2" {...fadeUp(0.1)}>
+        <motion.div className="flex w-full shrink-0 flex-col bg-slate-50 lg:w-1/2 lg:shrink" {...fadeUp(0.1)}>
           <div className="border-b border-slate-200 bg-white px-4 py-3">
             <div className="flex items-center justify-between">
               <p className="text-sm font-semibold text-slate-800">
-                {new Date(selectedDate).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
+                {localDate(selectedDate).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
               </p>
               <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-700">
                 {selectedAppointments.length} visit{selectedAppointments.length !== 1 ? "s" : ""}
