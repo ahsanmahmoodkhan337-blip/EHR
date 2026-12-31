@@ -32,7 +32,7 @@
 
 import { useMemo } from "react";
 import { create } from "zustand";
-import { createStore as createIdbStore, del as idbDel, get as idbGet, set as idbSet } from "idb-keyval";
+import { createStore as createIdbStore, del as idbDel, get as idbGet, keys as idbKeys, set as idbSet } from "idb-keyval";
 import type { Patient, CaseState, PatientInsurance } from "./patientStore";
 import { deriveInsuranceRecord } from "../utils/insuranceRecord";
 import { NOT_CHECKED, type EligibilityRecord } from "../domain/eligibility";
@@ -50,6 +50,8 @@ import {
 import { TUTORIAL_PATIENT_ID, tutorialNameRepair } from "../domain/tutorialIdentity";
 import { deleteGroupStores, resetInMemory, type ResetGroupId } from "./resetData";
 import { localDay } from "../utils/localDay";
+import { clearCloudWork } from "./persistence";
+import { normalizePhone } from "./phoneKey";
 
 // ─── Types ─────────────────────────────────────────────────────────
 
@@ -727,7 +729,31 @@ async function readEnvelope(phone: string): Promise<unknown | null> {
   } catch (e) {
     console.warn("ehrStore: localStorage read failed", e);
   }
-  return newestOf(fromIdb, fromLs);
+  return newestOf(fromIdb, fromLs) ?? (await adoptChartFromOtherSpelling(phone));
+}
+
+/**
+ * A chart saved in IndexedDB before the phone had one canonical spelling. Looked
+ * for once per student, so a chart the student later deletes stays deleted.
+ */
+async function adoptChartFromOtherSpelling(phone: string): Promise<unknown | null> {
+  const marker = `hh_phone_key_adopted_chart_${phone}`;
+  if (!hasIndexedDb()) return null;
+  try {
+    if (localStorage.getItem(marker)) return null;
+    const target = `${IDB_KEY_PREFIX}${phone}`;
+    let newest: unknown | null = null;
+    for (const key of await idbKeys(idbStore)) {
+      if (typeof key !== "string" || key === target || !key.startsWith(IDB_KEY_PREFIX)) continue;
+      if (normalizePhone(key.slice(IDB_KEY_PREFIX.length)) !== normalizePhone(phone)) continue;
+      newest = newestOf(newest, (await idbGet<unknown>(key, idbStore)) ?? null);
+    }
+    localStorage.setItem(marker, new Date().toISOString());
+    return newest;
+  } catch (e) {
+    console.warn("ehrStore: could not look for a chart under another spelling", e);
+    return null;
+  }
 }
 
 /**
@@ -1626,6 +1652,7 @@ export const useEhrStore = create<EhrState>()((set, get) => ({
     // Delete exactly the listed stores. localStorage here; IndexedDB for the
     // chart, which is this module's to reach.
     deleteGroupStores(phone, groups);
+    if (wanted.has("encounters")) await clearCloudWork(phone);
     if (wanted.has("chart") && hasIndexedDb()) {
       try {
         await idbDel(`${IDB_KEY_PREFIX}${phone}`, idbStore);

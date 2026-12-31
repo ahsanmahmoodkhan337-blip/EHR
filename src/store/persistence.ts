@@ -34,6 +34,8 @@ import type { AccountSecurityState } from "./accountSecurity";
 import { migrateClaimData } from "../utils/claimAutoFill";
 import { claimNumberSequence, claimStatusFromLegacy, mintClaimNumber } from "../domain/claimStatus";
 import { appendStatusEvent, makeStatusEvent } from "../domain/statusEvent";
+import { encounterPrints, mergeUserData, sameWork, workAt } from "../domain/cloudMerge";
+import { phoneSpellings } from "./phoneKey";
 import { describeStorageError, markFailed, writeAutosaved } from "./autosave";
 
 const STORAGE_PREFIX = "hh_userdata_";
@@ -94,6 +96,17 @@ export interface PersistedUserData {
    * number already saved is changed by its absence.
    */
   claimSequence?: number;
+  /**
+   * When the student's work last changed. `updatedAt` also moves on a login, so
+   * it cannot say which device holds the newer work. Optional and additive.
+   */
+  workUpdatedAt?: string;
+  /** Other spellings of this phone whose cloud rows are already joined in. */
+  mergedSpellings?: string[];
+  /** This device only: the cloud's work time when the two last agreed. */
+  cloudWorkAt?: string;
+  /** This device only: each encounter's fingerprint at that moment. */
+  cloudPrints?: Record<string, string>;
 }
 
 /** localStorage key for a given phone. */
@@ -465,13 +478,18 @@ export function saveUserData(phone: string | null | undefined, slice: Partial<Pe
   if (!phone) return;
   let blob: PersistedUserData;
   try {
-    const existing = loadUserData(phone) ?? {};
-    blob = {
-      ...existing,
-      ...slice,
-      v: BLOB_VERSION,
-      updatedAt: new Date().toISOString(),
-    };
+    const existing = loadUserData(phone);
+    const now = new Date().toISOString();
+    blob = { ...existing, ...slice, v: BLOB_VERSION, updatedAt: now };
+    // Signing in and opening a page save too. Only a real change to the work
+    // moves its time — otherwise an old copy looks newer than the cloud's.
+    if (!sessionStartWorkAt.has(phone)) {
+      sessionStartWorkAt.set(phone, existing ? workAt(existing) : "");
+    }
+    const changed = !sameWork(existing ?? {}, blob);
+    blob.workUpdatedAt = changed ? now : existing ? workAt(existing) : "";
+    // A record from before these fields: "" = last agreement unknown.
+    if (existing && existing.workUpdatedAt === undefined) blob.cloudWorkAt ??= "";
   } catch (e) {
     // Building the blob failed, so nothing was written. Say so rather than
     // leaving the student believing the screen is saved (spec item 9).
@@ -485,7 +503,7 @@ export function saveUserData(phone: string | null | undefined, slice: Partial<Pe
   if (wrote) {
     // Layer 2 — cross-device sync. Never blocks the UI, and never changes what
     // the indicator says about the local copy the student is relying on.
-    void pushToSupabase(phone, blob);
+    void pushToSupabase(phone);
   }
 }
 
@@ -499,58 +517,222 @@ export function clearUserData(phone: string | null | undefined): void {
   }
 }
 
+// ─── Cross-device sync ─────────────────────────────────────────────
+
+/** Phones whose cloud copy has been read since this page loaded. */
+const pulled = new Set<string>();
+/** Phones whose cloud read has failed since this page loaded (offline work). */
+const pullFailed = new Set<string>();
+/** When each phone's work was last changed, as of this page's first save. */
+const sessionStartWorkAt = new Map<string, string>();
+/** One push at a time per phone, so an older save can never land last. */
+const pushes = new Map<string, Promise<void>>();
+
+/** A store that holds work in memory: saves what is pending, takes what arrives. */
+export interface WorkHolder {
+  flush: () => void;
+  apply: (merged: PersistedUserData) => void;
+}
+const holders = new Set<WorkHolder>();
+export function connectWorkHolder(holder: WorkHolder): () => void {
+  holders.add(holder);
+  return () => {
+    holders.delete(holder);
+  };
+}
+
+/** Where the other copy goes when two devices changed the same work. */
+function conflictKey(phone: string): string {
+  return `hh_userdata_conflict_${phone}`;
+}
+
+function storeMerged(phone: string, before: PersistedUserData | null, merged: PersistedUserData): void {
+  localStorage.setItem(userDataKey(phone), JSON.stringify(merged));
+  if (before && sameWork(before, merged)) return;
+  for (const holder of [...holders]) holder.apply(merged);
+}
+
 /**
- * Pull the freshest copy for this phone from Supabase and merge it into
- * localStorage. Resolves to the merged blob, or null when Supabase is
- * unavailable / the table doesn't exist yet (graceful degradation).
+ * Read this phone's cloud copy and join it with this device's
+ * (`domain/cloudMerge.ts`). Resolves to the joined blob, or the local one when
+ * Supabase is unavailable. `typedPhone` is the exact text typed at login, so a
+ * row saved under an unusual spelling is still found.
  */
-export async function syncUserDataFromSupabase(phone: string | null | undefined): Promise<PersistedUserData | null> {
+export async function syncUserDataFromSupabase(
+  phone: string | null | undefined,
+  typedPhone?: string,
+): Promise<PersistedUserData | null> {
   if (!phone) return null;
   if (!supabase) return loadUserData(phone); // local-only mode — localStorage is source of truth
   try {
     const { data, error } = await supabase
       .from("user_data")
-      .select("data, updated_at")
-      .eq("phone", phone)
-      .maybeSingle();
+      .select("phone, data, updated_at")
+      .in("phone", phoneSpellings(phone, typedPhone));
     if (error) {
       // Table missing / no permission / offline — degrade to localStorage.
+      pullFailed.add(phone);
       console.warn("syncUserDataFromSupabase: Supabase unavailable, using localStorage:", error.message);
       return loadUserData(phone);
     }
-    if (data?.data && typeof data.data === "object") {
-      const remote = migrateBlob(data.data as PersistedUserData);
-      const local = loadUserData(phone);
-      // Prefer whichever was updated more recently — but always let the fresher
-      // `security` slice win, because device binding + active session are
-      // cross-device truth: a stale local copy must not mask a newer login.
-      const merged = !local
-        ? remote
-        : (remote.updatedAt || "") > (local.updatedAt || "")
-          ? { ...remote, ...local, security: remote.security ?? local.security, updatedAt: remote.updatedAt }
-          : { ...local, security: remote.security ?? local.security };
-      localStorage.setItem(userDataKey(phone), JSON.stringify(merged));
-      return merged;
+
+    // Typing still waiting for its debounced save belongs in the comparison.
+    for (const holder of [...holders]) holder.flush();
+    const before = loadUserData(phone);
+    const rows = ((data ?? []) as { phone: string; data: unknown }[]).filter(
+      (row) => row.data && typeof row.data === "object",
+    );
+    const own = rows.find((row) => row.phone === phone);
+    const at = new Date().toISOString();
+
+    let merged = before;
+    let cloudWorkAt: string | null = null;
+    let cloudPrints: Record<string, string> = {};
+    if (own) {
+      const remote = migrateBlob(own.data as PersistedUserData);
+      cloudWorkAt = workAt(remote);
+      cloudPrints = encounterPrints(remote);
+      const result = mergeUserData(
+        before,
+        remote,
+        at,
+        // First read of this page, nothing failed: anything stamped since the
+        // page opened is start-up housekeeping, not hours of newer work.
+        !pulled.has(phone) && !pullFailed.has(phone) ? sessionStartWorkAt.get(phone) : undefined,
+      );
+      if (result.conflict && before) {
+        try {
+          localStorage.setItem(conflictKey(phone), JSON.stringify(before));
+        } catch {
+          /* no room for the safety copy — the joined record is still saved */
+        }
+      }
+      merged = result.merged;
     }
-    return loadUserData(phone);
+    // Rows left by another spelling of the same number, each joined in once.
+    for (const row of rows) {
+      if (row === own || merged?.mergedSpellings?.includes(row.phone)) continue;
+      merged = joinSpelling(merged, migrateBlob(row.data as PersistedUserData), row.phone, at);
+    }
+
+    pulled.add(phone);
+    if (!merged) return null;
+    merged = { ...merged, cloudWorkAt: cloudWorkAt ?? merged.cloudWorkAt, cloudPrints };
+    storeMerged(phone, before, merged);
+    if (cloudWorkAt !== workAt(merged)) void pushToSupabase(phone);
+    return merged;
   } catch (e) {
+    pullFailed.add(phone);
     console.warn("syncUserDataFromSupabase: sync failed, using localStorage:", e);
     return loadUserData(phone);
   }
 }
 
-/** Fire-and-forget upsert of the blob into Supabase. */
-async function pushToSupabase(phone: string, blob: PersistedUserData): Promise<void> {
+/** Join a record saved under another spelling; `into` keeps its own security slice. */
+function joinSpelling(
+  into: PersistedUserData | null,
+  other: PersistedUserData,
+  spelling: string,
+  at: string,
+): PersistedUserData {
+  const { cloudWorkAt: _at, cloudPrints: _prints, ...incoming } = other;
+  // Compared by work time alone: these two records never agreed on anything.
+  const bare = into ? { ...into, cloudWorkAt: "", cloudPrints: undefined } : null;
+  const { merged } = mergeUserData(bare, incoming, at);
+  return {
+    ...merged,
+    security: into?.security ?? incoming.security,
+    mergedSpellings: [...new Set([...(merged.mergedSpellings ?? []), spelling])],
+    workUpdatedAt: at,
+  };
+}
+
+/** Join a local record saved under another spelling into this phone's record. */
+export function mergeSpellingIntoLocal(phone: string, raw: string): void {
+  const other = migrateBlob(JSON.parse(raw) as PersistedUserData);
+  const into = loadUserData(phone);
+  const at = new Date().toISOString();
+  const { mergedSpellings: _local, ...joined } = joinSpelling(into, other, phone, at);
+  // The cloud row under that spelling may be newer, so it is still to be read.
+  const blob: PersistedUserData = {
+    ...joined,
+    v: BLOB_VERSION,
+    workUpdatedAt: into ? at : workAt(other),
+    cloudWorkAt: "",
+    ...(into?.mergedSpellings ? { mergedSpellings: into.mergedSpellings } : {}),
+  };
+  localStorage.setItem(userDataKey(phone), JSON.stringify(blob));
+}
+
+/**
+ * Send this device's copy to the cloud, after the cloud's copy has been read at
+ * least once. A push before that read is what let an old laptop erase newer work.
+ */
+function pushToSupabase(phone: string): Promise<void> {
+  const next = (pushes.get(phone) ?? Promise.resolve()).then(() => pushNow(phone));
+  pushes.set(phone, next);
+  return next;
+}
+
+async function pushNow(phone: string): Promise<void> {
   if (!supabase) return; // local-only mode
+  if (!pulled.has(phone)) {
+    await syncUserDataFromSupabase(phone);
+    if (!pulled.has(phone)) return; // offline — the next save tries again
+  }
+  const blob = loadUserData(phone);
+  if (!blob) return;
+  const { cloudWorkAt: _at, cloudPrints: _prints, ...row } = blob;
   try {
     const { error } = await supabase
       .from("user_data")
-      .upsert({ phone, data: blob, updated_at: blob.updatedAt }, { onConflict: "phone" });
+      .upsert({ phone, data: row, updated_at: blob.updatedAt }, { onConflict: "phone" });
     if (error) {
       console.warn("pushToSupabase: upsert failed (table may not exist yet):", error.message);
+      return;
+    }
+    // Device and cloud agree as of what was just sent.
+    const latest = loadUserData(phone);
+    if (latest) {
+      localStorage.setItem(
+        userDataKey(phone),
+        JSON.stringify({ ...latest, cloudWorkAt: workAt(blob), cloudPrints: encounterPrints(blob) }),
+      );
     }
   } catch (e) {
     console.warn("pushToSupabase: sync skipped:", e);
+  }
+}
+
+/**
+ * After Reset deleted the encounters here, clear them in the cloud too —
+ * otherwise the next sign-in brings the deleted work straight back.
+ */
+export async function clearCloudWork(phone: string): Promise<void> {
+  if (!supabase) return;
+  const at = new Date().toISOString();
+  try {
+    await (pushes.get(phone) ?? Promise.resolve());
+    const { data } = await supabase.from("user_data").select("data").eq("phone", phone).maybeSingle();
+    const before = (data?.data ?? {}) as Partial<PersistedUserData>;
+    const { error } = await supabase.from("user_data").upsert(
+      {
+        phone,
+        data: {
+          v: BLOB_VERSION,
+          updatedAt: at,
+          workUpdatedAt: at,
+          security: before.security,
+          // Rows under another spelling must not refill what was just cleared.
+          mergedSpellings: phoneSpellings(phone).filter((p) => p !== phone),
+        },
+        updated_at: at,
+      },
+      { onConflict: "phone" },
+    );
+    if (error) console.warn("clearCloudWork: the cloud copy was not cleared:", error.message);
+  } catch (e) {
+    console.warn("clearCloudWork: the cloud copy was not cleared:", e);
   }
 }
 

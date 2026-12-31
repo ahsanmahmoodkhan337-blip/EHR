@@ -17,6 +17,8 @@ import {
   flushEhrStore,
   registerLoggedInPhoneResolver,
 } from "./ehrStore";
+import { mergeSpellingIntoLocal } from "./persistence";
+import { adoptOtherSpellings, canonicalPhone, normalizePhone } from "./phoneKey";
 import { rehydratePaletteStore, resetPaletteStore } from "../stores/appStore";
 
 const ACCESS_REQUESTS_KEY = "hh_access_requests";
@@ -45,26 +47,8 @@ export interface AccessRequest {
 }
 
 // ─── Phone Normalization ──────────────────────────────────────────
-//
-// Phones arrive in wildly inconsistent formats (e.g. 03105265337,
-// +923117563571, 00923117563571, 3117563571). Exact-string matching
-// against these breaks login for anyone who formats their number even
-// slightly differently from how it was stored. Normalize to a single
-// canonical digit form before any comparison.
-
-export function normalizePhone(phone: string): string {
-  let d = (phone || "").replace(/\D/g, "");
-  // Strip international dialing prefix (00)
-  if (d.startsWith("00")) d = d.slice(2);
-  // Strip common country codes (PK 92, Saudi 966, Qatar 974, India 91) so
-  // 03105265337 == +923105265337 == 00923105265337 == 3105265337 and
-  // +966559091460 == 0559091460, +97466047531 == 0097466047531.
-  const cc = d.match(/^(92|966|974|91)/);
-  if (cc && d.length >= 11) d = d.slice(cc[0].length);
-  // Strip leading zero(es) from local format
-  if (d.startsWith("0")) d = d.replace(/^0+/, "");
-  return d;
-}
+// One rule for every comparison and every storage key: `phoneKey.ts`.
+export { normalizePhone };
 
 // ─── Admin paged read (server → admin panel, 50 rows at a time) ─────
 //
@@ -430,7 +414,21 @@ export function getLoggedInPhone(): string | null {
   return localStorage.getItem(LOGGED_IN_PHONE_KEY);
 }
 
-export function setLoggedInPhone(phone: string): void {
+/**
+ * A session saved by an earlier build holds the number as typed. Move it to the
+ * canonical key, bringing that spelling's work along. Runs before anything loads.
+ */
+export function adoptCanonicalSession(): void {
+  const typed = getLoggedInPhone();
+  if (!typed) return;
+  adoptOtherSpellings(typed, mergeSpellingIntoLocal);
+  const phone = canonicalPhone(typed);
+  if (phone !== typed) localStorage.setItem(LOGGED_IN_PHONE_KEY, phone);
+}
+
+export function setLoggedInPhone(typedPhone: string): void {
+  adoptOtherSpellings(typedPhone, mergeSpellingIntoLocal);
+  const phone = canonicalPhone(typedPhone);
   localStorage.setItem(LOGGED_IN_PHONE_KEY, phone);
   // Load this student's records the moment they sign in. Waiting for the next
   // screen to bootstrap left the store without a phone, and a store without a
