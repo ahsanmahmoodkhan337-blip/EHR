@@ -13,6 +13,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
+import { localDate } from "../../utils/localDay";
 import { initialsFromName } from "../../domain/patientDisplay";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { motion, useReducedMotion } from "framer-motion";
@@ -94,7 +95,7 @@ function formatDateString(year: number, month: number, day: number): string {
 
 function isToday(dateStr: string): boolean {
   const today = new Date();
-  const d = new Date(dateStr);
+  const d = localDate(dateStr);
   return d.getFullYear() === today.getFullYear() &&
     d.getMonth() === today.getMonth() &&
     d.getDate() === today.getDate();
@@ -361,7 +362,7 @@ export function DailySchedule({ onSelectPatient, onDateChange }: DailySchedulePr
         );
         return;
       }
-      const dobDate = new Date(newDob);
+      const dobDate = localDate(newDob);
       if (Number.isNaN(dobDate.getTime())) {
         setSaveError("That date of birth is not a real date. Re-enter it and save again.");
         return;
@@ -665,7 +666,7 @@ export function DailySchedule({ onSelectPatient, onDateChange }: DailySchedulePr
             {viewMode === "week" && (
               <div className="space-y-1.5">
                 {Array.from({ length: 7 }, (_, i) => {
-                  const d = new Date(selectedDate);
+                  const d = localDate(selectedDate);
                   d.setDate(d.getDate() - d.getDay() + i);
                   const dateStr = formatDateString(d.getFullYear(), d.getMonth(), d.getDate());
                   const dayApps = appointments.filter((a) => a.date === dateStr);
@@ -763,7 +764,7 @@ export function DailySchedule({ onSelectPatient, onDateChange }: DailySchedulePr
           <div className="border-b border-slate-200 bg-white px-4 py-3">
             <div className="flex items-center justify-between">
               <p className="text-sm font-semibold text-slate-800">
-                {new Date(selectedDate).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
+                {localDate(selectedDate).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
               </p>
               <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-700">
                 {selectedAppointments.length} visit{selectedAppointments.length !== 1 ? "s" : ""}

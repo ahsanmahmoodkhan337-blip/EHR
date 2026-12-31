@@ -111,7 +111,7 @@ import { FinancialLedger } from "../components/FinancialLedger";
 import { ToastProvider, useToast } from "../components/Toast";
 import { Skeleton } from "../components/Skeleton";
 import { CommandPalette } from "../components/CommandPalette";
-import { localDay } from "../utils/localDay";
+import { localDay, localDate } from "../utils/localDay";
 import { PublicLandingPage } from "../components/landing/PublicLandingPage";
 import { SummaryPaneToggle } from "../components/shell/AppHeader";
 import { EncounterLiveView } from "../components/live/EncounterLiveView";
@@ -465,7 +465,7 @@ function SummaryTab({
             </h2>
             <p className="text-sm text-slate-500">
               {patient.gender} | {patient.age} years | DOB:{" "}
-              {new Date(patient.dateOfBirth).toLocaleDateString()} | MRN:{" "}
+              {localDate(patient.dateOfBirth).toLocaleDateString()} | MRN:{" "}
               {patient.mrn}
             </p>
             <p className="mt-1 text-xs text-slate-400">
@@ -732,7 +732,7 @@ function SummaryTab({
                     <td>{lab.value}{lab.unit ? ` ${lab.unit}` : ""}</td>
                     <td className="text-slate-500">{lab.referenceRange || "—"}</td>
                     <td><span className={labFlag(lab.status).className}>{labFlag(lab.status).label}</span></td>
-                    <td className="text-xs text-slate-500">{new Date(lab.date).toLocaleDateString()}</td>
+                    <td className="text-xs text-slate-500">{localDate(lab.date).toLocaleDateString()}</td>
                   </tr>
                 ))}
               </tbody>
@@ -859,7 +859,7 @@ function SummaryTab({
             <tbody>
               {(patient.encounters || []).slice(0, 3).map((enc) => (
                 <tr key={enc.id}>
-                  <td>{new Date(enc.date).toLocaleDateString()}</td>
+                  <td>{localDate(enc.date).toLocaleDateString()}</td>
                   <td>{enc.type}</td>
                   <td>{enc.provider}</td>
                   <td className="max-w-xs truncate">{enc.diagnosis}</td>
@@ -942,7 +942,7 @@ function MedicationsTab({ patientId }: { patientId: string }) {
                   </span>
                 </td>
                 <td className="text-xs text-slate-500">
-                  {new Date(med.prescribedDate).toLocaleDateString()}
+                  {localDate(med.prescribedDate).toLocaleDateString()}
                 </td>
                 {isScribe && (
                   <td>
@@ -2007,7 +2007,7 @@ export function Home({ encounterIdFromRoute, stageFromRoute }: HomeProps = {}) {
   if (selectedPatient) {
     const filled = (v?: string) => !!v && v.trim().length > 0;
     const dobRaw = (selectedPatient.dateOfBirth || "").trim();
-    const dobDate = dobRaw ? new Date(dobRaw) : null;
+    const dobDate = dobRaw ? localDate(dobRaw) : null;
     if (!filled(selectedPatient.firstName) || !filled(selectedPatient.lastName)) registrationGaps.push("name");
     if (!dobDate || Number.isNaN(dobDate.getTime())) registrationGaps.push("date of birth");
     else if (dobDate.getTime() > Date.now()) registrationGaps.push("a date of birth that is not in the future");
@@ -2665,7 +2665,7 @@ export function Home({ encounterIdFromRoute, stageFromRoute }: HomeProps = {}) {
                                     <td className="text-slate-500">{lab.referenceRange || "—"}</td>
                                     <td><span className={labFlagMark(lab.status).className}>{labFlagMark(lab.status).mark}</span></td>
                                     <td><span className={labFlag(lab.status).className}>{labFlag(lab.status).label}</span></td>
-                                    <td className="text-xs tabular-nums text-slate-500">{new Date(lab.date).toLocaleDateString()}</td>
+                                    <td className="text-xs tabular-nums text-slate-500">{localDate(lab.date).toLocaleDateString()}</td>
                                   </tr>
                                 ))}
                               </tbody>
@@ -2847,7 +2847,7 @@ export function Home({ encounterIdFromRoute, stageFromRoute }: HomeProps = {}) {
                               <tbody>
                                 {(selectedPatient.encounters || []).map((enc) => (
                                   <tr key={enc.id}>
-                                    <td className="text-xs tabular-nums text-slate-500">{new Date(enc.date).toLocaleDateString()}</td>
+                                    <td className="text-xs tabular-nums text-slate-500">{localDate(enc.date).toLocaleDateString()}</td>
                                     <td className="font-medium">{enc.type}</td>
                                     <td className="text-slate-600">{enc.provider}</td>
                                     <td className="text-slate-600">{enc.department}</td>
@@ -2862,7 +2862,7 @@ export function Home({ encounterIdFromRoute, stageFromRoute }: HomeProps = {}) {
                         <div className="mt-1 space-y-2">
                           {(selectedPatient.encounters || []).map((enc) => (
                             <div key={enc.id} className="rounded border border-slate-200 p-3">
-                              <p className="text-xs text-slate-500">{new Date(enc.date).toLocaleDateString()} — {enc.type}</p>
+                              <p className="text-xs text-slate-500">{localDate(enc.date).toLocaleDateString()} — {enc.type}</p>
                               <p className="mt-1 text-sm text-slate-700">{enc.notes}</p>
                             </div>
                           ))}

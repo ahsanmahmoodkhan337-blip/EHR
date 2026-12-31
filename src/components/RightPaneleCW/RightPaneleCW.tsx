@@ -9,6 +9,7 @@
  * for quick clinical decision support.
  */
 
+import { localDate } from "../../utils/localDay";
 import { Activity, AlertTriangle, Pill, Stethoscope, FileText, Shield, CheckCircle2, Clock } from "lucide-react";
 import type { Patient, Allergy } from "../../store/patientStore";
 import type { PARecordStore } from "../../store/pipelineStore";
@@ -63,7 +64,7 @@ export function RightPaneleCW({ patient, displayName, editableVitals, savedVital
   // known age. Build the demographic line from what is actually known, so the
   // summary never prints "0 yrs" or "DOB: Invalid Date".
   const rawDob = (patient.dateOfBirth || "").trim();
-  const parsedDob = rawDob ? new Date(rawDob) : null;
+  const parsedDob = rawDob ? localDate(rawDob) : null;
   const dobKnown = !!parsedDob && !Number.isNaN(parsedDob.getTime());
   const ageKnown =
     dobKnown && typeof patient.age === "number" && Number.isFinite(patient.age);
@@ -253,7 +254,7 @@ export function RightPaneleCW({ patient, displayName, editableVitals, savedVital
               .slice(0, 3)
               .map((record) => {
                 const today = new Date();
-                const endDate = record.authEndDate ? new Date(record.authEndDate) : null;
+                const endDate = record.authEndDate ? localDate(record.authEndDate) : null;
                 const daysUntilExpiry = endDate ? Math.ceil((endDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)) : null;
 
                 return (
@@ -271,7 +272,7 @@ export function RightPaneleCW({ patient, displayName, editableVitals, savedVital
                     </div>
                     <div className="mt-1 space-y-0.5 text-[11px] text-brand-600">
                       <p>Insurance: {record.insuranceName || "—"}</p>
-                      {record.authStartDate && <p>Auth: {new Date(record.authStartDate).toLocaleDateString()} → {endDate?.toLocaleDateString() || "—"}</p>}
+                      {record.authStartDate && <p>Auth: {localDate(record.authStartDate).toLocaleDateString()} → {endDate?.toLocaleDateString() || "—"}</p>}
                       {daysUntilExpiry !== null && daysUntilExpiry <= 14 && daysUntilExpiry >= 0 && (
                         <p className="flex items-center gap-1 text-amber-700 font-medium">
                           <Clock className="h-2.5 w-2.5" />
@@ -279,7 +280,7 @@ export function RightPaneleCW({ patient, displayName, editableVitals, savedVital
                         </p>
                       )}
                       {record.nextRefillDate && (record.status === "completed" || record.status === "closed") && (() => {
-                        const refillDate = new Date(record.nextRefillDate);
+                        const refillDate = localDate(record.nextRefillDate);
                         const daysUntilRefill = Math.ceil((refillDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
                         return daysUntilRefill <= 7 && daysUntilRefill >= 0 ? (
                           <p className="flex items-center gap-1 text-amber-600 font-medium">

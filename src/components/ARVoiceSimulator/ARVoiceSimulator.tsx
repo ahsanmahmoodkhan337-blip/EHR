@@ -5,6 +5,7 @@
 // Inspired by: Epic Resolute Hospital Billing AR Workbench
 // ──────────────────────────────────────────────────────────────────────
 
+import { localDate } from "../../utils/localDay";
 import { useState, useEffect, useMemo } from "react";
 import {
   Phone,
@@ -520,7 +521,7 @@ export default function ARVoiceSimulator({ readOnly = false, claimSubmitted = fa
                       <div className="border-t border-slate-100 px-3 py-3">
                         <div className="grid grid-cols-2 gap-2 text-xs">
                           <div><span className="text-slate-400">Patient:</span><p className="font-medium">{claim.patientName || "N/A"}</p></div>
-                          <div><span className="text-slate-400">Denied:</span><p className="font-medium">{new Date(claim.deniedAt).toLocaleDateString()}</p></div>
+                          <div><span className="text-slate-400">Denied:</span><p className="font-medium">{localDate(claim.deniedAt).toLocaleDateString()}</p></div>
                           <div><span className="text-slate-400">Amount:</span><p className="font-medium">${claim.amount.toFixed(2)}</p></div>
                           <div><span className="text-slate-400">Assigned:</span><p className="font-medium">{claim.assignedTo || "Unassigned"}</p></div>
                         </div>

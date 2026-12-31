@@ -16,6 +16,7 @@
  * show; phone and insurance appear from `sm` up, where there is room for them.
  */
 
+import { localDate } from "../../utils/localDay";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { usePatientStore, type Patient } from "../../store/patientStore";
@@ -34,7 +35,7 @@ const MAX_RESULTS = 25;
 function formatDob(raw: string): string {
   const value = (raw || "").trim();
   if (!value) return "—";
-  const parsed = new Date(value);
+  const parsed = localDate(value);
   if (Number.isNaN(parsed.getTime())) return value;
   return parsed.toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" });
 }

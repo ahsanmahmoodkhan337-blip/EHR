@@ -49,7 +49,7 @@ import {
 } from "../domain/tutorialReadOnly";
 import { TUTORIAL_PATIENT_ID, tutorialNameRepair } from "../domain/tutorialIdentity";
 import { deleteGroupStores, resetInMemory, type ResetGroupId } from "./resetData";
-import { localDay } from "../utils/localDay";
+import { localDay, localDate } from "../utils/localDay";
 import { clearCloudWork } from "./persistence";
 import { normalizePhone } from "./phoneKey";
 
@@ -457,7 +457,7 @@ function normalizeNoteDrafts(raw: unknown): Record<string, NoteDraft> {
 }
 
 function ageFromDob(dob: string): number {
-  const born = new Date(dob);
+  const born = localDate(dob);
   if (Number.isNaN(born.getTime())) return 0;
   const now = new Date();
   let age = now.getFullYear() - born.getFullYear();
@@ -1199,7 +1199,7 @@ export const useEhrStore = create<EhrState>()((set, get) => ({
     const patch: Partial<Patient> = {};
     const hasDob =
       Boolean(existing.dateOfBirth) &&
-      !Number.isNaN(new Date(existing.dateOfBirth).getTime());
+      !Number.isNaN(localDate(existing.dateOfBirth).getTime());
     const typedDob = identity.dateOfBirth?.trim();
     if (!hasDob && typedDob) {
       patch.dateOfBirth = typedDob;

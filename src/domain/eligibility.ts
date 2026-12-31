@@ -20,6 +20,7 @@
  * (standing rule 6).
  */
 
+import { localDate } from "../utils/localDay";
 import { planForPayerNameStrict } from "./adjudication";
 import { caseMismatch, patientCard, type CardHolder } from "./patientCard";
 
@@ -363,7 +364,7 @@ export function eligibility271(
 /** `11/20/2026` — the date the 271 was received, or "" when never checked. */
 export function eligibilityDate(record: EligibilityRecord): string {
   if (!record.checkedAt) return "";
-  const parsed = new Date(record.checkedAt);
+  const parsed = localDate(record.checkedAt);
   if (Number.isNaN(parsed.getTime())) return "";
   return parsed.toLocaleDateString("en-US", {
     month: "2-digit",
