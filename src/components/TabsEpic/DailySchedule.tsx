@@ -546,9 +546,9 @@ export function DailySchedule({ onSelectPatient, onDateChange }: DailySchedulePr
         </button>
       </motion.header>
 
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
         {/* ── Calendar Panel ── */}
-        <motion.div className="flex w-full flex-col border-r border-slate-200 bg-white lg:w-1/2" {...fadeUp(0.05)}>
+        <motion.div className="flex w-full shrink-0 flex-col border-r border-slate-200 bg-white lg:w-1/2 lg:shrink" {...fadeUp(0.05)}>
           {/* Toolbar: navigation + view toggle */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5">
             <div className="flex items-center gap-1">
@@ -760,7 +760,7 @@ export function DailySchedule({ onSelectPatient, onDateChange }: DailySchedulePr
         </motion.div>
 
         {/* ── Selected Day Appointment List ── */}
-        <motion.div className="flex w-full flex-col bg-slate-50 lg:w-1/2" {...fadeUp(0.1)}>
+        <motion.div className="flex w-full shrink-0 flex-col bg-slate-50 lg:w-1/2 lg:shrink" {...fadeUp(0.1)}>
           <div className="border-b border-slate-200 bg-white px-4 py-3">
             <div className="flex items-center justify-between">
               <p className="text-sm font-semibold text-slate-800">
