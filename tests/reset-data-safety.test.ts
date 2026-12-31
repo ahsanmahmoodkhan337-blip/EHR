@@ -148,6 +148,8 @@ describe("reset deletes exactly the checked group", () => {
     // Another student's keys are never in the list.
     expect(storesForGroups("923009999999", ["encounters"]).map((s) => s.key)).toEqual([
       "hh_userdata_923009999999",
+      // The second device's copy, kept when both had changed the same work.
+      "hh_userdata_conflict_923009999999",
     ]);
   });
 });

@@ -112,6 +112,7 @@ export const UNTOUCHED_STORES = [
   "hh_scores_adopted",
   // Same reason: work saved under another spelling of the phone is adopted once.
   "hh_phone_key_adopted_",
+  "hh_phone_key_adopted_chart_",
 ] as const;
 
 export function groupById(id: ResetGroupId): ResetGroup | undefined {
